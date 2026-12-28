@@ -185,12 +185,18 @@ let one=d.h.length===h.length+1&&h.every((m,i)=>m===d.h[i]);
 if(host&&!(one&&game.turn()!==my))return send();
 try{if(one)game.move(d.h.at(-1));else{game.reset();d.h.forEach(m=>game.move(m));endShown=false}}catch(e){return}
 selected=null;legal=[];hintMove=null;tone(520);render()}
-function wire(c){conn=c;c.on('open',()=>{msg('✅ وصل شد؛ شما '+(my==='w'?'سفید':'مشکی')+' هستید');if(host)send();render()});c.on('data',receive);c.on('close',()=>msg('❌ ارتباط قطع شد'))}
-function goOnline(room){if(!window.Peer)return msg('کتابخانهٔ اتصال بارگذاری نشد');online=true;host=!room;my=host?'w':'b';$('#mode').value='two';['#mode','#side','#undo'].forEach(x=>$(x).disabled=true);if(!host)['#new','#reset'].forEach(x=>$(x).disabled=true);
-reset0();msg('در حال اتصال…');peer=new Peer();
-peer.on('error',e=>msg('خطای اتصال: '+e.type));
-peer.on('open',id=>{if(host){let u=location.href.split('?')[0]+'?room='+id;$('#link').value=u;navigator.clipboard?.writeText(u).catch(()=>{});msg('لینک را بفرست و همین صفحه را باز نگه دار')}else wire(peer.connect(room,{reliable:true}))});
-peer.on('connection',c=>{if(conn?.open)return c.on('open',()=>c.close());wire(c)})}
+const keep=(k)=>{let v;try{v=localStorage.getItem(k)}catch(e){}if(!v){v='nova-'+Math.random().toString(36).slice(2,12);try{localStorage.setItem(k,v)}catch(e){}}return v};
+let room0,retry=0,watch=0;
+function wire(c){conn=c;c.on('open',()=>{clearTimeout(watch);msg('✅ وصل شد؛ شما '+(my==='w'?'سفید':'مشکی')+' هستید');if(host)send();render()});c.on('data',receive);c.on('close',()=>{if(conn!==c)return;msg('❌ ارتباط قطع شد');if(!host)again()})}
+function again(){clearTimeout(retry);retry=setTimeout(join,3000)}
+function join(){if(conn?.open)return;if(peer.destroyed)return;if(peer.disconnected){peer.reconnect();return again()}conn?.close();msg('در حال اتصال به میزبان…');wire(peer.connect(room0,{reliable:true,metadata:keep('novaGuest')}));clearTimeout(watch);watch=setTimeout(()=>{if(!conn?.open){msg('وصل نشد؛ صفحهٔ میزبان باز است؟ شبکه یا VPN را عوض کنید');again()}},15000)}
+function goOnline(room){if(!window.Peer)return msg('کتابخانهٔ اتصال بارگذاری نشد');let mine=keep('novaRoom');online=true;host=!room||room===mine;room0=room;my=host?'w':'b';$('#mode').value='two';['#mode','#side','#undo'].forEach(x=>$(x).disabled=true);if(!host)['#new','#reset'].forEach(x=>$(x).disabled=true);
+reset0();msg('در حال اتصال…');peer=host?new Peer(mine):new Peer();
+peer.on('error',e=>{if(!host&&e.type==='peer-unavailable'){msg('میزبان در دسترس نیست؛ باید صفحه‌اش باز باشد. دوباره تلاش می‌شود…');clearTimeout(watch);again()}else if(e.type==='unavailable-id')msg('این بازی در یک زبانهٔ دیگر باز است؛ آن را ببند و صفحه را تازه کن');else msg('خطای اتصال: '+e.type)});
+peer.on('disconnected',()=>setTimeout(()=>{if(!peer.destroyed&&peer.disconnected)peer.reconnect()},2000));
+peer.on('open',id=>{if(!host)return join();let u=location.href.split('?')[0]+'?room='+id;$('#link').value=u;navigator.clipboard?.writeText(u).catch(()=>{});if(!conn?.open)msg('لینک را بفرست؛ منتظر دوستت…')});
+peer.on('connection',c=>{if(conn?.open&&conn.metadata!==c.metadata)return c.on('open',()=>c.close());wire(c)})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&peer?.disconnected&&!peer.destroyed)peer.reconnect()});
 function reset0(){gen++;aiBusy=false;hintMove=null;endShown=false;game.reset();selected=null;legal=[];flipped=my==='b';render()}
 $('#invite').onclick=()=>{if(location.protocol==='file:')return msg('اول فایل را روی اینترنت بگذار (مثلاً GitHub Pages)');if(!online&&game)goOnline()};
 function camBar(){let bar=document.createElement('div');bar.className='cambar';[['دید من',()=>{goal=0;el=.8}],['هر دو بازیکن',()=>{goal=1.25;el=.8}],['از بالا',()=>{goal=0;el=1.5}],['↻',()=>goal+=.5],['↺',()=>goal-=.5],['＋',()=>dist=Math.max(9,dist-1.5)],['－',()=>dist=Math.min(22,dist+1.5)]].forEach(([t,f])=>{let b=document.createElement('button');b.className='btn';b.textContent=t;b.onclick=f;bar.append(b)});stage.append(bar)}
